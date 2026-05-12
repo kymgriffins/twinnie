@@ -1,0 +1,8 @@
+venv/
+__pycache__/
+*.pkl
+*.log
+bank_churn_data.xlsx
+feature_importance.xlsx
+xgboost_tree*
+.kilocode/
