@@ -107,15 +107,18 @@ import xgboost as xgb
 dot_data = xgb.to_graphviz(model, num_trees=0)
 
 # Save and display the tree
-output_file = "xgboost_tree"
-dot_data.render(output_file, format="png", view=False)  # Saves 'xgboost_tree.png'
+try:
+    output_file = "xgboost_tree"
+    dot_data.render(output_file, format="png", view=False)  # Saves 'xgboost_tree.png'
 
-# Display the tree image using PIL (for inline visualization in Jupyter or Python)
-img = Image.open(f"{output_file}.png")
-plt.figure(figsize=(30, 30))
-plt.imshow(img)
-plt.axis("off")
-plt.show()
+    # Display the tree image using PIL (for inline visualization in Jupyter or Python)
+    img = Image.open(f"{output_file}.png")
+    plt.figure(figsize=(30, 30))
+    plt.imshow(img)
+    plt.axis("off")
+    plt.show()
+except Exception as e:
+    print(f"Skipping XGBoost tree visualization: {e}")
 # Tree visual is not easy to read so we will train a simple DT to visual the tree:
 
 from sklearn.tree import DecisionTreeClassifier, export_graphviz
@@ -146,8 +149,11 @@ dot_data = export_graphviz(
 )
 
 # Visualize the tree using Graphviz
-graph = graphviz.Source(dot_data)
-graph
+try:
+    graph = graphviz.Source(dot_data)
+    # Note: in a script, graph alone doesn't show anything unless in Jupyter.
+except Exception as e:
+    print(f"Skipping Decision Tree visualization: {e}")
 #hyperparameter tunning
 from sklearn.model_selection import RandomizedSearchCV#Hyperparameter tunning
 # Define the parameter grid for RandomizedSearchCV
