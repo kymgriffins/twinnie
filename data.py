@@ -12,7 +12,7 @@ from sklearn.preprocessing import MinMaxScaler
 # pip install graphviz
 
 # loading excel
-raw_raw = pd.read_excel(r"C:\Users\USER PC\OneDrive\Desktop\churn\kenyan_bank_data.xlsx")
+raw_raw = pd.read_excel("kenyan_bank_data.xlsx")
 # Source: AI FORMULATED FROM  https://www.kaggle.com/datasets/saurabhbadole/bank-customer-churn-prediction-dataset
 
 # to see your directory: os.getcwd()
