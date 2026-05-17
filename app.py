@@ -9,23 +9,17 @@ import styles
 import auth
 import components
 
-# ---------------------------------------------------------------------------
-# Page configuration (must be the first Streamlit command)
-# ---------------------------------------------------------------------------
+# Configure Streamlit page layout
 st.set_page_config(
     page_title="Apex Bank Churn Console",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# ---------------------------------------------------------------------------
-# Custom CSS injection for premium Outfit dark-theme aesthetics
-# ---------------------------------------------------------------------------
+# Apply global dark-theme styling
 styles.inject_custom_styles()
 
-# ---------------------------------------------------------------------------
-# Load persisted artifacts (trained model and MinMaxScaler)
-# ---------------------------------------------------------------------------
+# Load saved ML model and scaler artifacts
 @st.cache_resource
 def load_assets():
     with open("best_model.pkl", "rb") as file:
@@ -40,9 +34,7 @@ except Exception as e:
     st.error(f"Failed to load machine learning assets: {str(e)}")
     st.stop()
 
-# ---------------------------------------------------------------------------
-# Feature schema and mapping constants
-# ---------------------------------------------------------------------------
+# Load model feature configurations
 FEATURE_NAMES = [str(x) for x in getattr(model, "feature_names_in_", [])]
 if not FEATURE_NAMES:
     raise RuntimeError(
