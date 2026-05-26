@@ -6,15 +6,36 @@ Provides modular custom CSS styling for premium analyst dashboards.
 import streamlit as st
 
 def inject_custom_styles():
-    """Inject premium Outfit dark-theme glassmorphism CSS styling."""
+    """Inject premium Outfit dark-theme glassmorphism CSS styling with responsive typography."""
     st.markdown("""
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap');
+
+        /* Limit main content width on large screens to prevent extreme horizontal stretching */
+        .block-container {
+            max-width: 1280px !important;
+            padding-left: 2.5rem !important;
+            padding-right: 2.5rem !important;
+            padding-top: 3rem !important;
+            padding-bottom: 3rem !important;
+            margin: 0 auto !important;
+        }
 
         html, body, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
             font-family: 'Outfit', sans-serif !important;
             background-color: #0b0f19 !important;
             color: #e2e8f0 !important;
+            font-size: 16px !important;
+        }
+
+        /* Responsive typography and text sizes */
+        p, span, li, td, th {
+            font-size: 1.05rem !important;
+            line-height: 1.6 !important;
+        }
+
+        .stMarkdown p {
+            font-size: 1.05rem !important;
         }
 
         /* Sidebar styling */
@@ -25,14 +46,26 @@ def inject_custom_styles():
         
         [data-testid="stSidebar"] .stMarkdown, [data-testid="stSidebar"] p {
             color: #94a3b8 !important;
+            font-size: 0.95rem !important;
         }
 
-        /* Text inputs and selectboxes */
+        /* Widget Labels styling */
+        label[data-testid="stWidgetLabel"] p {
+            font-size: 1.1rem !important;
+            font-weight: 500 !important;
+            color: #cbd5e1 !important;
+            margin-bottom: 4px !important;
+        }
+
+        /* Text inputs, selectboxes, and number inputs */
         .stTextInput>div>div>input, .stNumberInput>div>div>input, .stSelectbox>div>div>div {
             background-color: #1e293b !important;
             color: #f8fafc !important;
             border: 1px solid #334155 !important;
             border-radius: 8px !important;
+            font-size: 1.05rem !important;
+            padding: 10px 14px !important;
+            height: auto !important;
         }
 
         /* Streamlit forms and containers */
@@ -50,7 +83,8 @@ def inject_custom_styles():
             color: #ffffff !important;
             border: none !important;
             border-radius: 8px !important;
-            padding: 10px 24px !important;
+            padding: 12px 24px !important;
+            font-size: 1.1rem !important;
             font-weight: 600 !important;
             letter-spacing: 0.5px !important;
             box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2) !important;
@@ -69,7 +103,8 @@ def inject_custom_styles():
             color: #ffffff !important;
             border: none !important;
             border-radius: 8px !important;
-            padding: 10px 24px !important;
+            padding: 12px 24px !important;
+            font-size: 1.1rem !important;
             font-weight: 600 !important;
             box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2) !important;
             transition: all 0.3s ease !important;
@@ -94,7 +129,7 @@ def inject_custom_styles():
         }
 
         .card-title {
-            font-size: 1.25rem !important;
+            font-size: 1.3rem !important;
             font-weight: 600 !important;
             color: #f8fafc !important;
             margin-bottom: 12px !important;
@@ -132,7 +167,7 @@ def inject_custom_styles():
             padding: 4px 12px;
             border-radius: 9999px;
             font-weight: 700;
-            font-size: 0.85rem;
+            font-size: 0.9rem;
             text-transform: uppercase;
             letter-spacing: 0.5px;
         }
@@ -154,21 +189,10 @@ def inject_custom_styles():
             color: #ef4444;
             border: 1px solid rgba(239, 68, 68, 0.3);
         }
-
-        .login-container {
-            max-width: 420px;
-            margin: 6% auto;
-            background: rgba(30, 41, 59, 0.45);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 16px;
-            padding: 40px;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
-            backdrop-filter: blur(12px);
-        }
         
         .login-title {
             text-align: center;
-            font-size: 1.75rem;
+            font-size: 2rem;
             font-weight: 700;
             color: #ffffff;
             margin-bottom: 8px;
