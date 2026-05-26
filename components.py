@@ -368,6 +368,15 @@ def render_batch_predictions_portal(*, model, scaler, feature_names, scale_vars)
 def render_model_performance_hub() -> None:
     """Render academic model scoring and baseline performance reports page."""
     import json
+    import pickle
+    import numpy as np
+    from data_loader import load_data
+    from data_preprocessing import preprocess_data, SCALE_VARS
+    from sklearn.model_selection import train_test_split
+    from sklearn.metrics import confusion_matrix
+    from sklearn.tree import DecisionTreeClassifier
+    from imblearn.over_sampling import SMOTE
+
     st.markdown("### 📈 Model Evaluation Metrics & Architecture")
     st.caption("Verify the structural validation metrics and decision-tree paths built during the hyperparameter search and training phases.")
 
@@ -449,13 +458,112 @@ def render_model_performance_hub() -> None:
             unsafe_allow_html=True
         )
 
-    if os.path.exists("confusion_matrix.png") or os.path.exists("decision_tree.png"):
-        st.markdown("---")
-        st.markdown("### 🔍 Model Visualizations")
-        viz1, viz2 = st.columns(2)
-        with viz1:
-            if os.path.exists("confusion_matrix.png"):
-                st.image("confusion_matrix.png", use_container_width=True, caption="Confusion Matrix of the Tuned XGBoost Model")
-        with viz2:
-            if os.path.exists("decision_tree.png"):
-                st.image("decision_tree.png", use_container_width=True, caption="Interpretable Decision Tree Path (Max Depth = 3)")
+    # Dynamic visual evaluation & Decision Tree rendering
+    X_train, X_test, y_train, y_test = None, None, None, None
+    cm = None
+    dt = None
+
+    try:
+        raw_raw = load_data()
+        data, _ = preprocess_data()
+        X = data.drop(columns=["Exited"])
+        y = data["Exited"]
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+        
+        # Load model and scaler to compute CM
+        if os.path.exists("scaler.pkl") and os.path.exists("best_model.pkl"):
+            with open("scaler.pkl", "rb") as f:
+                scaler = pickle.load(f)
+            with open("best_model.pkl", "rb") as f:
+                best_model = pickle.load(f)
+            
+            X_test_scaled = X_test.copy()
+            X_test_scaled[SCALE_VARS] = scaler.transform(X_test[SCALE_VARS].astype(float))
+            y_test_pred = best_model.predict(X_test_scaled)
+            cm = confusion_matrix(y_test, y_test_pred)
+            
+        # Re-train shallow decision tree for path rendering
+        smote = SMOTE(random_state=42)
+        X_train_resampled, y_train_resampled = smote.fit_resample(X_train, y_train)
+        dt = DecisionTreeClassifier(random_state=42, max_depth=3)
+        dt.fit(X_train_resampled, y_train_resampled)
+    except Exception as e:
+        st.error(f"Error preparing interactive diagnostics: {e}")
+
+    def render_interactive_tree_nodes(tree, feature_names, node_id=0, depth=0):
+        left_child = tree.children_left[node_id]
+        right_child = tree.children_right[node_id]
+        
+        if left_child == right_child:
+            value = tree.value[node_id][0]
+            total = sum(value)
+            class_idx = np.argmax(value)
+            class_name = ["Not Exited", "Exited"][class_idx]
+            churn_pct = (value[1] / total) * 100
+            
+            st.markdown(
+                f"""
+                <div style="background-color: {'rgba(239, 68, 68, 0.15)' if class_idx == 1 else 'rgba(16, 185, 129, 0.15)'}; 
+                            padding: 12px; border-radius: 8px; border-left: 4px solid {'#ef4444' if class_idx == 1 else '#10b981'}; margin: 5px 0;">
+                    🟢 <b>Leaf Node (Depth {depth})</b><br>
+                    Predicted Outcome: <b style="color: {'#f87171' if class_idx == 1 else '#34d399'};">{class_name}</b><br>
+                    Churn Rate: <b>{churn_pct:.1f}%</b><br>
+                    Support Samples: {int(total)} (Not Churn: {int(value[0])}, Churn: {int(value[1])})
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+            return
+
+        feature = feature_names[tree.feature[node_id]]
+        threshold = tree.threshold[node_id]
+        value = tree.value[node_id][0]
+        total = sum(value)
+        churn_pct = (value[1] / total) * 100
+        
+        with st.expander(f"🔹 Split: {feature} &le; {threshold:.2f} (Churn Rate: {churn_pct:.1f}%)", expanded=(depth < 1)):
+            st.markdown(f"**Current Node Samples**: {int(total)} | **Not Churn**: {int(value[0])} | **Churn**: {int(value[1])}")
+            
+            c_left, c_right = st.columns(2)
+            with c_left:
+                st.markdown(f"⬅️ **True** ({feature} &le; {threshold:.2f})")
+                render_interactive_tree_nodes(tree, feature_names, left_child, depth + 1)
+            with c_right:
+                st.markdown(f"➡️ **False** ({feature} > {threshold:.2f})")
+                render_interactive_tree_nodes(tree, feature_names, right_child, depth + 1)
+
+    st.markdown("---")
+    st.markdown("### 🔍 Live Interactive Diagnostics")
+    viz1, viz2 = st.columns([1, 1.2])
+    
+    with viz1:
+        if cm is not None:
+            fig_cm = px.imshow(
+                cm,
+                text_auto=True,
+                aspect="auto",
+                labels=dict(x="Predicted Outcome", y="True Outcome", color="Count"),
+                x=["Not Churn", "Churn"],
+                y=["Not Churn", "Churn"],
+                color_continuous_scale="Blues"
+            )
+            fig_cm.update_layout(
+                paper_bgcolor='rgba(0,0,0,0)',
+                plot_bgcolor='rgba(0,0,0,0)',
+                font_color="#e2e8f0",
+                font_family="Outfit",
+                title=dict(text="Confusion Matrix Heatmap", font=dict(size=16, family="Outfit")),
+                height=420,
+                coloraxis_showscale=False
+            )
+            st.plotly_chart(fig_cm, use_container_width=True)
+        else:
+            st.warning("Confusion Matrix data not available.")
+            
+    with viz2:
+        st.markdown("#### 🌳 Interactive Decision Path Explorer")
+        st.caption("Click to expand split criteria and trace the decision logic generated by the model.")
+        if dt is not None and X_train is not None:
+            render_interactive_tree_nodes(dt.tree_, X_train.columns)
+        else:
+            st.warning("Decision Tree structure not available.")
