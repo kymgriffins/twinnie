@@ -5,14 +5,20 @@ from matplotlib import pyplot as plt
 from sklearn.preprocessing import MinMaxScaler
 from data_loader import load_data
 
+SCALE_VARS = [
+    'CreditScore', 'EstimatedSalary', 'Tenure',
+    'Balance', 'Age', 'NumOfProducts'
+]
+
 def preprocess_data():
     """
-    Load raw Kenyan bank data, perform one-hot encoding on categorical attributes,
-    and fit/scale numeric attributes using MinMaxScaler.
+    Load raw Kenyan bank data and perform one-hot encoding on categorical attributes.
+    Scaling is intentionally NOT done here to avoid data leakage — it must be done
+    AFTER the train/test split so the scaler only sees training set statistics.
     
     Returns:
-        new_raw_data (pd.DataFrame): The preprocessed and scaled DataFrame.
-        scaler (MinMaxScaler): The fitted scaler instance used for scaling numeric features.
+        encoded_data (pd.DataFrame): One-hot encoded DataFrame (unscaled).
+        scaler (MinMaxScaler): A fresh unfitted scaler instance.
     """
     raw_raw = load_data()
     raw_raw_v = raw_raw[[
@@ -20,21 +26,14 @@ def preprocess_data():
         'NumOfProducts', 'HasCrCard', 'IsActiveMember', 'EstimatedSalary', 'Exited'
     ]]
     
-    # Making categorical variables into numeric representation
-    new_raw_data = pd.get_dummies(
+    encoded_data = pd.get_dummies(
         raw_raw_v,
         columns=['City', 'Gender', 'HasCrCard', 'IsActiveMember']
     )
 
-    scale_vars = [
-        'CreditScore', 'EstimatedSalary', 'Tenure',
-        'Balance', 'Age', 'NumOfProducts'
-    ]
-
     scaler = MinMaxScaler()
-    new_raw_data[scale_vars] = scaler.fit_transform(new_raw_data[scale_vars].astype(float))
 
-    return new_raw_data, scaler
+    return encoded_data, scaler
 
 
 if __name__ == "__main__":

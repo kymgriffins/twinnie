@@ -1,0 +1,19 @@
+{
+    "train_accuracy": 1.0,
+    "test_accuracy": 0.995,
+    "not_exited_precision": 1.0,
+    "not_exited_recall": 0.9936305732484076,
+    "not_exited_f1": 0.9968051118210862,
+    "exited_precision": 0.9772727272727273,
+    "exited_recall": 1.0,
+    "exited_f1": 0.9885057471264368,
+    "best_params": {
+        "subsample": 0.8,
+        "reg_lambda": 1,
+        "n_estimators": 200,
+        "max_depth": 7,
+        "learning_rate": 0.05,
+        "gamma": 0,
+        "colsample_bytree": 1.0
+    }
+}

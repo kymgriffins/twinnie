@@ -1,235 +1,166 @@
 import pandas as pd
-import numpy  as np
+import numpy as np
 import seaborn as sns
-from data_loader import load_data
-from data_preprocessing import preprocess_data
-from xgboost import XGBClassifier
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, confusion_matrix, ConfusionMatrixDisplay
-
-raw_raw = load_data()
-data, scaler = preprocess_data()
- 
-print(data.head())
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import pickle
+import json
+from data_loader import load_data
+from data_preprocessing import preprocess_data, SCALE_VARS
+from xgboost import XGBClassifier
+from sklearn.model_selection import train_test_split, RandomizedSearchCV
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, precision_recall_fscore_support
+from sklearn.preprocessing import MinMaxScaler
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+from imblearn.over_sampling import SMOTE
+
+# 1. Ingest raw data
+raw_raw = load_data()
+data, _ = preprocess_data()
 
 # Features (X) and Target (y)
 X = data.drop(columns=["Exited"])
 y = data["Exited"]
-# Splitting the dataset into train and test sets
+
+# 2. Train/Test Split (Prevent Data Leakage)
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-# Fit initial XGBoost model on original un-resampled training data
-model = XGBClassifier(use_label_encoder=False, eval_metric='logloss', random_state=42)
-model.fit(X_train, y_train)
+# 3. Fit scaler only on training data (Prevent Scaling Leakage)
+scaler = MinMaxScaler()
+X_train[SCALE_VARS] = scaler.fit_transform(X_train[SCALE_VARS].astype(float))
+X_test[SCALE_VARS] = scaler.transform(X_test[SCALE_VARS].astype(float))
 
-# Model predictions
-y_train_pred = model.predict(X_train)
-y_test_pred = model.predict(X_test)
-
-# Training and Testing Accuracy
-train_accuracy = accuracy_score(y_train, y_train_pred)
-test_accuracy = accuracy_score(y_test, y_test_pred)
-
-print(f"Training Accuracy: {train_accuracy:.2f}")
-print(f"Testing Accuracy: {test_accuracy:.2f}")
-# Feature Importance
-feature_importance = pd.DataFrame({
-    "Feature": X_train.columns,
-    "Importance": model.feature_importances_
-}).sort_values(by="Importance", ascending=False)
-
-# Plotting feature importance
-plt.figure(figsize=(10, 6))
-plt.barh(feature_importance["Feature"], feature_importance["Importance"], align="center")
-plt.xlabel("Importance")
-plt.ylabel("Feature")
-plt.title("Feature Importance")
-plt.gca().invert_yaxis()  # Invert y-axis for better readability
-plt.show()
-
-# Displaying feature importance
-print("\nFeature Importance:")
-print(feature_importance)
-
-# Confusion Matrix function
-def plot_confusion_matrix(cm, classes=None, title='Confusion Matrix'):
-    """Plots a confusion matrix."""
-    plt.figure(figsize=(8, 6))
-    sns.heatmap(cm, xticklabels=classes, yticklabels=classes, vmin=0, vmax=1, annot=True, cmap="Reds", fmt='.2f')
-    plt.title(title)
-    plt.ylabel('True label')
-    plt.xlabel('Predicted label')
-    plt.show()
-
-# Calculate confusion matrix
-cm = confusion_matrix(y_test, y_test_pred, normalize='true')
-plot_confusion_matrix(cm, classes=["Not Exited", "Exited"])
-# 4. Re-Running XGBoost using SMOTE
-
-from imblearn.over_sampling import SMOTE
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, ConfusionMatrixDisplay
-
-# Applying SMOTE to oversample the minority class in the training set
+# 4. Oversample minority class using SMOTE on training split only
 smote = SMOTE(random_state=42)
 X_train_resampled, y_train_resampled = smote.fit_resample(X_train, y_train)
 
-# Initialize the XGBoost classifier
-model = XGBClassifier(use_label_encoder=False, eval_metric='logloss', random_state=42)
-model.fit(X_train_resampled, y_train_resampled)
-
-# Predictions
-y_train_pred = model.predict(X_train_resampled)
-y_test_pred = model.predict(X_test)
-
-# Training and Testing Accuracy
-train_accuracy = accuracy_score(y_train_resampled, y_train_pred)
-test_accuracy = accuracy_score(y_test, y_test_pred)
-
-print(f"Training Accuracy: {train_accuracy:.2f}")
-print(f"Testing Accuracy: {test_accuracy:.2f}")
-
-# Plotting Feature Importance
-feature_importance = model.feature_importances_
-plt.figure(figsize=(10, 6))
-plt.barh(X_train.columns, feature_importance, align='center')
-plt.xlabel("Importance")
-plt.ylabel("Feature")
-plt.title("Feature Importance")
-plt.gca().invert_yaxis()
-plt.show()
-#Visualizing the tree
-from PIL import Image
-import xgboost as xgb
-# Export the first tree in the ensemble to DOT format
-dot_data = xgb.to_graphviz(model, num_trees=0)
-
-# Save and display the tree
-try:
-    output_file = "xgboost_tree"
-    dot_data.render(output_file, format="png", view=False)  # Saves 'xgboost_tree.png'
-
-    # Display the tree image using PIL (for inline visualization in Jupyter or Python)
-    img = Image.open(f"{output_file}.png")
-    plt.figure(figsize=(30, 30))
-    plt.imshow(img)
-    plt.axis("off")
-    plt.show()
-except Exception as e:
-    print(f"Skipping XGBoost tree visualization: {e}")
-# Tree visual is not easy to read so we will train a simple DT to visual the tree:
-
-from sklearn.tree import DecisionTreeClassifier, export_graphviz
-import graphviz
-
-# Train a Decision Tree Classifier
-dt = DecisionTreeClassifier(random_state=42, max_depth=3)  # Adjust max_depth for simplicity
+# 5. Fit simple Decision Tree for explainability
+dt = DecisionTreeClassifier(random_state=42, max_depth=3)
 dt.fit(X_train_resampled, y_train_resampled)
 
-# Predictions and evaluation
-y_train_pred = dt.predict(X_train_resampled)
-y_test_pred = dt.predict(X_test)
+dt_train_acc = accuracy_score(y_train_resampled, dt.predict(X_train_resampled))
+dt_test_acc = accuracy_score(y_test, dt.predict(X_test))
+print(f"Decision Tree - Training Accuracy: {dt_train_acc:.2f}, Testing Accuracy: {dt_test_acc:.2f}")
 
-train_accuracy = accuracy_score(y_train_resampled, y_train_pred)
-test_accuracy = accuracy_score(y_test, y_test_pred)
-
-print(f"Training Accuracy: {train_accuracy:.2f}")
-print(f"Testing Accuracy: {test_accuracy:.2f}")
-# Export the decision tree to DOT format
-dot_data = export_graphviz(
-    dt,
-    out_file=None,
-    feature_names=data.drop("Exited", axis=1).columns,
-    class_names=["Not Exited", "Exited"],
-    filled=True,
-    rounded=True,
-    special_characters=True
-)
-
-# Visualize the tree using Graphviz
+# Render Decision Tree with matplotlib (no graphviz system dependencies!)
 try:
-    graph = graphviz.Source(dot_data)
-    # Note: in a script, graph alone doesn't show anything unless in Jupyter.
+    plt.figure(figsize=(24, 12))
+    plot_tree(
+        dt,
+        feature_names=X_train.columns,
+        class_names=["Not Exited", "Exited"],
+        filled=True,
+        rounded=True,
+        fontsize=10
+    )
+    plt.title("Interpretable Decision Tree (Max Depth = 3)", fontsize=20, fontweight='bold')
+    plt.savefig("decision_tree.png", dpi=300, bbox_inches='tight')
+    plt.close()
+    print("Decision tree saved successfully as decision_tree.png")
 except Exception as e:
     print(f"Skipping Decision Tree visualization: {e}")
-#hyperparameter tunning
-from sklearn.model_selection import RandomizedSearchCV#Hyperparameter tunning
-# Define the parameter grid for RandomizedSearchCV
+
+# 6. Hyperparameter tuning with RandomizedSearchCV
 param_grid = {
-    "n_estimators": [100, 200, 300],  # Number of trees
-    "max_depth": [3, 5, 7, 10],      # Maximum depth of a tree
-    "learning_rate": [0.01, 0.05, 0.1, 0.2],  # Step size shrinkage
-    "subsample": [0.6, 0.8, 1.0],    # Fraction of samples to grow trees
-    "colsample_bytree": [0.6, 0.8, 1.0],  # Fraction of features for tree building
-    "gamma": [0, 1, 5],              # Minimum loss reduction for split
-    "reg_lambda": [1, 10, 50],       # L2 regularization term
+    "n_estimators": [100, 200, 300],
+    "max_depth": [3, 5, 7, 10],
+    "learning_rate": [0.01, 0.05, 0.1, 0.2],
+    "subsample": [0.6, 0.8, 1.0],
+    "colsample_bytree": [0.6, 0.8, 1.0],
+    "gamma": [0, 1, 5],
+    "reg_lambda": [1, 10, 50],
 }
-# Initialize the base XGBoost classifier
 xgb_base = XGBClassifier(use_label_encoder=False, eval_metric='auc', random_state=42)
 
-# Apply RandomizedSearchCV
+print("Tuning hyperparameters...")
 random_search = RandomizedSearchCV(
     estimator=xgb_base,
     param_distributions=param_grid,
-    n_iter=50,  # Number of parameter settings sampled
+    n_iter=50,
     scoring="f1",
-    cv=3,  # 3-fold cross-validation
+    cv=3,
     random_state=42,
     verbose=1,
-    n_jobs=-1  # Use all available cores
+    n_jobs=-1
 )
-# Fit RandomizedSearchCV
 random_search.fit(X_train_resampled, y_train_resampled)
-
-# Get the best parameters and model
 best_params = random_search.best_params_
-print("Best Hyperparameters:", best_params)
-
-# Re-train the model with the best hyperparameters
 best_model = random_search.best_estimator_
-best_model.fit(X_train_resampled, y_train_resampled)
 
-# Predictions
+# Predictions for evaluation
 y_train_pred = best_model.predict(X_train_resampled)
 y_test_pred = best_model.predict(X_test)
-all_df_predict = best_model.predict(X)
-all_df_predict_prob = best_model.predict_proba(X)
-# Training and Testing Accuracy
+
+# Scale entire dataset X for final predictions and spreadsheet output (avoiding shape mismatch)
+X_scaled = X.copy()
+X_scaled[SCALE_VARS] = scaler.transform(X[SCALE_VARS].astype(float))
+all_df_predict = best_model.predict(X_scaled)
+all_df_predict_prob = best_model.predict_proba(X_scaled)
+
 train_accuracy = accuracy_score(y_train_resampled, y_train_pred)
 test_accuracy = accuracy_score(y_test, y_test_pred)
+print(f"Tuned XGBoost Model - Training Accuracy: {train_accuracy:.2f}, Testing Accuracy: {test_accuracy:.2f}")
 
-print(f"Training Accuracy: {train_accuracy:.2f}")
-print(f"Testing Accuracy: {test_accuracy:.2f}")
+print("\nTuned XGBoost Model Classification Report (Test Set):")
+print(classification_report(y_test, y_test_pred, target_names=["Not Exited", "Exited"]))
 
-# Feature Importance
+# Save Confusion Matrix plot (No data leakage, fitted and evaluated properly)
+try:
+    cm = confusion_matrix(y_test, y_test_pred)
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(
+        cm,
+        xticklabels=["Not Exited", "Exited"],
+        yticklabels=["Not Exited", "Exited"],
+        annot=True,
+        cmap="Blues",
+        fmt='d',
+        annot_kws={"size": 14}
+    )
+    plt.title("Confusion Matrix (Tuned XGBoost Model)", fontsize=14, fontweight='bold')
+    plt.ylabel('True Label', fontsize=12)
+    plt.xlabel('Predicted Label', fontsize=12)
+    plt.savefig("confusion_matrix.png", dpi=300, bbox_inches='tight')
+    plt.close()
+    print("Confusion matrix saved successfully as confusion_matrix.png")
+except Exception as e:
+    print(f"Failed to generate confusion matrix plot: {e}")
+
+# 7. Persist performance metrics to model_metrics.json
+precision, recall, f1, _ = precision_recall_fscore_support(y_test, y_test_pred, average=None)
+metrics = {
+    "train_accuracy": float(train_accuracy),
+    "test_accuracy": float(test_accuracy),
+    "not_exited_precision": float(precision[0]),
+    "not_exited_recall": float(recall[0]),
+    "not_exited_f1": float(f1[0]),
+    "exited_precision": float(precision[1]),
+    "exited_recall": float(recall[1]),
+    "exited_f1": float(f1[1]),
+    "best_params": best_params
+}
+with open("model_metrics.json", "w") as f:
+    json.dump(metrics, f, indent=4)
+
+# 8. Export Feature Importance Scores
 feature_importance = pd.DataFrame({
     "Feature": X_train.columns,
     "Importance": best_model.feature_importances_
 }).sort_values(by="Importance", ascending=False)
-print(feature_importance)
-# metrics: https://scikit-learn.org/1.5/modules/model_evaluation.html#scoring-parameter
-
-
-#STORING THE MODEL AND RESULTS
-# Adding the predictions back to the original dataset
-raw_raw['Exited Prediction'] = all_df_predict
-raw_raw['Exited Prediction Probability'] = all_df_predict_prob[:,1]
-
-# Expoprting all the data with predictions
-raw_raw.to_excel("bank_churn_data.xlsx")
-# Storing the Feature Importances
 feature_importance['Feature Importance Score'] = feature_importance['Importance'].round(4)
-feature_importance.to_excel("feature_importance.xlsx")
-# Save the best_model to a file
-import pickle
+feature_importance.to_excel("feature_importance.xlsx", index=False)
 
+# 9. Store predictions back into bank_churn_data.xlsx
+raw_raw['Exited Prediction'] = all_df_predict
+raw_raw['Exited Prediction Probability'] = all_df_predict_prob[:, 1]
+raw_raw.to_excel("bank_churn_data.xlsx", index=False)
+
+# 10. Persist Model and Scaler objects
 with open('best_model.pkl', 'wb') as file:
     pickle.dump(best_model, file)
-
 print("Model saved successfully!")
 
-# saving the scaler
 with open('scaler.pkl', 'wb') as file:
     pickle.dump(scaler, file)
+print("Scaler saved successfully!")
